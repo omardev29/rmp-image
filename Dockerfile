@@ -428,13 +428,64 @@ RUN set -eux; \
 # only place they are published at a pinned patch version -- distro packages
 # move. These MUST match clang_format/clang_tidy in the framework's
 # thirdparty/FROZEN_VERSIONS.md; versions_check.sh compares them.
-ARG CLANG_TOOLS_VERSION=22.1.8
+ARG CLANG_TOOLS_VERSION=23.1.8
 RUN set -eux; \
     python3 -m pip install --no-cache-dir --break-system-packages \
         "clang-format==${CLANG_TOOLS_VERSION}" \
         "clang-tidy==${CLANG_TOOLS_VERSION}"; \
     clang-format --version; \
     clang-tidy --version | head -2
+
+# ---------------------------------------------------------------------------
+# 32-bit C and C++ (amd64 only): the framework's tests as a 32-bit program
+# ---------------------------------------------------------------------------
+# The web and armv7 Android have 32-bit pointers and sizes, and a size that
+# overflows there and nowhere else was in the framework until its tests were
+# built with -m32 (`rmp test bits32`). The 32-bit libgcc and libstdc++ of gcc
+# 13, which clang -m32 links with too, and a 32-bit libc; compiler-rt's i386
+# sanitizers come with libclang-rt-18-dev above.
+#
+# g++-13-multilib and not g++-multilib: that one conflicts with every cross
+# gcc of this image, over the /usr/include/asm it links. An arm64 machine has
+# no 32-bit x86 to run, so the arm64 image has none of it.
+RUN if [ "$TARGETARCH" = "amd64" ]; then set -eux; \
+        apt-get update; \
+        apt-get install -y --no-install-recommends g++-13-multilib; \
+        rm -rf /var/lib/apt/lists/*; \
+        aarch64-linux-gnu-g++ --version | head -1; \
+        riscv64-linux-gnu-g++ --version | head -1; \
+    fi
+
+# ---------------------------------------------------------------------------
+# ESBMC (pinned + verified), both architectures
+# ---------------------------------------------------------------------------
+# The bounded model checker behind the framework's `rmp test prove`: it proves a
+# function right for every input there is, or gives the one it is wrong for.
+# The project's own release, by the sha256 of each architecture's zip, whose one
+# program is static: its LLVM and its solvers are inside, and neither the clang
+# above nor Mull's LLVM is touched. Stripped, it is 200 MB; as it comes, 890.
+#
+# Its solvers are Z3, Bitwuzla, Boolector and cvc5 -- MIT and BSD, no
+# non-commercial one (`esbmc --list-solvers`) -- and its licences are installed
+# beside it, as CBMC's, which it is built on, asks of a binary.
+ARG ESBMC_VERSION=8.9
+ARG ESBMC_SHA256_X86_64=883c96da91183c53225a1b8d063e9351f8e7049c6add30d2eb6dbfe13add90c3
+ARG ESBMC_SHA256_AARCH64=283c1b18052b7771de9361d01cc3855e46a4797681cf1e3e830e85dd6ae20c9f
+RUN set -eux; \
+    case "$TARGETARCH" in \
+        arm64) name=esbmc-linux-armv8; sha="$ESBMC_SHA256_AARCH64" ;; \
+        *)     name=esbmc-linux;       sha="$ESBMC_SHA256_X86_64"  ;; \
+    esac; \
+    curl -fsSL "https://github.com/esbmc/esbmc/releases/download/v${ESBMC_VERSION}/${name}.zip" \
+        -o /tmp/esbmc.zip; \
+    echo "${sha}  /tmp/esbmc.zip" | sha256sum -c -; \
+    unzip -q /tmp/esbmc.zip -d /tmp/esbmc; \
+    strip /tmp/esbmc/release/bin/esbmc; \
+    install -m 0755 /tmp/esbmc/release/bin/esbmc /usr/local/bin/esbmc; \
+    mkdir -p /usr/share/doc/esbmc; \
+    cp /tmp/esbmc/release/license/* /usr/share/doc/esbmc/; \
+    rm -rf /tmp/esbmc.zip /tmp/esbmc; \
+    esbmc --version | grep -q "ESBMC version ${ESBMC_VERSION}\."
 
 # ---------------------------------------------------------------------------
 # Python test tools (locked + hashed): Hypothesis, mutmut, pytest
@@ -755,6 +806,7 @@ RUN set -eux; \
       kv cppcheck              "$(cppcheck --version | sed -nE 's/^Cppcheck ([0-9.]+)$/\1/p')"; \
       kv valgrind              "$(valgrind --version | sed -nE 's/^valgrind-([0-9.]+)$/\1/p')"; \
       kv mull                  "$(mull-runner-18 --version | sed -nE 's/^mull-runner ([0-9.]+)$/\1/p')"; \
+      kv esbmc                 "$(esbmc --version | sed -nE 's/^ESBMC version ([0-9]+\.[0-9]+)\..*/\1/p')"; \
       kv hypothesis            "$(pyver hypothesis)"; \
       kv mutmut                "$(pyver mutmut)"; \
       kv pytest                "$(pyver pytest)"; \
@@ -810,6 +862,8 @@ WORKDIR /work
 # THE TEST TOOLCHAIN (smoke/) is exercised the same way, and each piece has to
 # DO its job, not print a banner: a profiled binary is built, run, merged and
 # reported; cppcheck must refuse an out-of-bounds write and accept clean C++20;
+# ESBMC must prove a read right for every index and refuse the one that is a
+# step too far;
 # a sanitized binary must run clean AND be stopped by each sanitizer on the
 # mistake it exists for; libFuzzer must finish 100 runs; Mull must report the
 # one mutant smoke/mull.c leaves alive; mutmut must report the mutant only a
@@ -905,6 +959,7 @@ RUN set -eu; \
     check cppcheck     cppcheck --version; \
     check valgrind-v   valgrind --version; \
     check mull-runner  mull-runner-18 --version; \
+    check esbmc-v      esbmc --version; \
     check py-test      python3 -c "import hypothesis, mutmut, pytest; print('hypothesis', hypothesis.__version__, '+ mutmut + pytest', pytest.__version__)"; \
     cd /tmp/rmp-smoke; \
     # Source-based coverage, end to end. The run must leave a .profraw, the
@@ -943,6 +998,22 @@ RUN set -eu; \
         --errors-for-leak-kinds=definite,indirect --error-exitcode=99 ./sanitize-plain leak; \
     expect libfuzzer   "Done 100 runs" ./fuzz -runs=100; \
     expect mull        "Mutation score: 75%" mull-runner-18 --allow-surviving ./mull; \
+    # ESBMC, on C++20 with its own std::span: every index a caller can give is
+    # right with the check, and without it there is one that is not, and it is
+    # named. On 64 bits and on 32, where the framework's proofs run too.
+    expect esbmc       "VERIFICATION SUCCESSFUL" esbmc prove.cpp --std c++20 --unwind 9; \
+    refuse esbmc-oob   "span index out of bounds" esbmc prove.cpp --std c++20 --unwind 9 -D FAR; \
+    if [ "$TARGETARCH" = "amd64" ]; then \
+        expect esbmc-32 "VERIFICATION SUCCESSFUL" esbmc prove.cpp --32 --idirafter /usr/include/x86_64-linux-gnu --std c++20 --unwind 9; \
+        # A 32-bit C++ program with the sanitizers in it: it runs clean, says
+        # how wide a pointer is, and is stopped on its mistake.
+        check  m32-build clang++ -m32 -fsanitize=address,undefined -fno-sanitize-recover=all -g sanitize.cpp -o sanitize32; \
+        expect m32-clean "sum=4" ./sanitize32; \
+        refuse m32-asan  "heap-buffer-overflow" ./sanitize32 heap; \
+        check  m32-elf   sh -c 'objdump -f ./sanitize32 | grep -q elf32-i386'; \
+        check  m32-gcc   g++ -m32 -O0 sanitize.cpp -o sanitize32-gcc; \
+        expect m32-plain "sum=4" ./sanitize32-gcc; \
+    fi; \
     # Hypothesis under pytest, and mutmut, which forks a pytest per mutant. No
     # bytecode: pytest's assertion rewriting would otherwise leave 2 MB of .pyc
     # in this layer.
