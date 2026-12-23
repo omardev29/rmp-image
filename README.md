@@ -21,7 +21,7 @@ Four separate things, all of which have to hold or the word is marketing:
 |---|---|
 | Base image | `ubuntu:24.04@sha256:…` — by **digest**, not by tag |
 | apt packages | Every source points at `snapshot.ubuntu.com/ubuntu/<TIMESTAMP>`, so `apt-get install` resolves to the same bytes forever |
-| Downloads (CMake, Ninja, zig, UPX, butler, actionlint, Mull, Android cmdline-tools) | Hard-coded `sha256sum -c` on every artifact |
+| Downloads (CMake, Ninja, zig, UPX, butler, actionlint, Mull, ESBMC, Android cmdline-tools) | Hard-coded `sha256sum -c` on every artifact |
 | Python test tools | `python/requirements-ci.txt`: every package pinned with `==` and every wheel by sha256, installed with `--require-hashes --only-binary=:all:` |
 | Emscripten | emsdk fetched by **commit SHA**, not by tag (tags are movable) |
 | Gradle home | Warmed from the framework at a pinned **commit SHA**, and proven `--offline` before the image is published |
@@ -83,6 +83,12 @@ Multiarch (`linux/amd64` + `linux/arm64`). Includes:
   - **Mull** 0.34.1 for LLVM 18.1.3 — `mull-runner-18` and the clang plugin
     `/usr/lib/mull-ir-frontend-18`; the build refuses a Mull made for another
     LLVM
+  - **ESBMC** 8.9, the project's static release: the bounded model checker of the
+    framework's `rmp test prove`. Its licences are in `/usr/share/doc/esbmc`
+  - gcc 13's **32-bit** libgcc, libstdc++ and libc (amd64 only), for the
+    framework's tests as a 32-bit program (`rmp test bits32`), what the web and
+    armv7 Android are; `g++-13-multilib`, because `g++-multilib` conflicts with
+    the cross compilers
   - **Hypothesis**, **mutmut** and **pytest**, from a hashed lock (below)
 - A **Gradle home** at `/opt/gradle-home` (`GRADLE_USER_HOME`) that builds the
   Android project `--offline` (amd64 only; below)
@@ -103,7 +109,9 @@ Multiarch (`linux/amd64` + `linux/arm64`). Includes:
   out-of-bounds write and accept clean C++20; a sanitized binary must run clean
   **and** be stopped by ASan, UBSan and LSan on the mistake each exists for;
   libFuzzer must finish 100 runs; Mull must report the one mutant `smoke/mull.c`
-  leaves alive; and mutmut must report killed the one mutant only a Hypothesis
+  leaves alive; ESBMC must prove `smoke/prove.cpp` for every index and refuse it
+  with its check a step too far; a 32-bit program must run under ASan and be
+  stopped by it; and mutmut must report killed the one mutant only a Hypothesis
   property can kill.
 
 ### Architecture differences
@@ -116,7 +124,7 @@ It follows that `arm64` has **no warmed Gradle home** either:
 `/opt/gradle-home` exists there, empty and writable, so `GRADLE_USER_HOME`
 never points at nothing, and the manifest has no `gradle`, `agp`,
 `play_services_ads` or `gradle_warm_commit` keys (absent, not faked).
-actionlint and butler are amd64-only too.
+actionlint, butler and the 32-bit libraries are amd64-only too.
 
 The test toolchain is installed on **both**, and the smoke check runs all of it
 on both -- the sanitizers stopping their own mistakes, libFuzzer, Mull, pytest

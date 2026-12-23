@@ -45,8 +45,10 @@ cppcheck --version
 valgrind --version
 mull-runner-18 --version | head -1
 test -f /usr/lib/mull-ir-frontend-18
+esbmc --version | tail -1
+test -s /usr/share/doc/esbmc/COPYING
 python3 -c "import hypothesis, mutmut, pytest; print('hypothesis', hypothesis.__version__, 'pytest', pytest.__version__)"
-for key in llvm cppcheck valgrind mull hypothesis mutmut pytest; do
+for key in llvm cppcheck valgrind mull esbmc hypothesis mutmut pytest; do
     grep -q "\"${key}\": \"[^\"]" /etc/rmp-image-build.json
 done
 
@@ -57,6 +59,9 @@ done
 case "${EXPECT_ARCH}" in
     amd64)
         test -d "$ANDROID_NDK_HOME"
+        # The 32-bit libraries `rmp test bits32` links with, both compilers.
+        test -e "$(g++ -m32 -print-file-name=libstdc++.so)"
+        test -e "$(clang++ -m32 -print-file-name=libstdc++.so)"
         butler -V
         actionlint --version
         # The Gradle home that lets the Android job build --offline.
