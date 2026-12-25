@@ -69,6 +69,12 @@ case "${EXPECT_ARCH}" in
         for key in gradle agp play_services_ads gradle_warm_commit; do
             grep -q "\"${key}\": \"[^\"]" /etc/rmp-image-build.json
         done
+        ikos-analyzer --version | grep "LLVM version 14"
+        clang-14 --version | head -1
+        test -s /opt/ikos/share/doc/LICENSE.ikos.txt
+        for key in ikos apron ikos_llvm; do
+            grep -q "\"${key}\": \"[^\"]" /etc/rmp-image-build.json
+        done
         echo "OK: amd64-only tools present"
         ;;
     arm64)

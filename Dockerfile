@@ -24,7 +24,17 @@
 # ARG-before-FROM is the only way to parameterise the base image.
 # ---------------------------------------------------------------------------
 ARG UBUNTU_DIGEST=sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c538ea
-FROM ubuntu:24.04@${UBUNTU_DIGEST}
+# Up here too, because more than one stage below asks for them: Ubuntu's archive on
+# a day (the block that freezes apt says why), and the IKOS that a stage of its own
+# builds and the manifest names.
+ARG APT_SNAPSHOT=20260801T000000Z
+ARG IKOS_VERSION=3.5
+ARG IKOS_COMMIT=1d98c65d282554ffb6997dba67b0f8e41e22e169
+ARG APRON_VERSION=0.9.15
+ARG APRON_COMMIT=b3172bd51e4bb0135716a300cab424a56970d96f
+
+# The stage every other one starts from: Ubuntu, with its apt frozen.
+FROM ubuntu:24.04@${UBUNTU_DIGEST} AS base
 
 # ---------------------------------------------------------------------------
 # Pinned versions. Each ARG is declared right above the step that uses it, not
@@ -62,7 +72,7 @@ ENV ANDROID_HOME=/opt/android-sdk \
 # Ubuntu archive snapshot. https://snapshot.ubuntu.com serves the archive AND
 # the ports (arm64/riscv64) content from a single host, so one set of sources
 # covers every architecture we build for.
-ARG APT_SNAPSHOT=20260801T000000Z
+ARG APT_SNAPSHOT
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends ca-certificates; \
@@ -78,6 +88,82 @@ RUN set -eux; \
     printf '%s\n' 'Acquire::Check-Valid-Until "false";' \
         > /etc/apt/apt.conf.d/99no-check-valid-until; \
     apt-get update
+
+# ---------------------------------------------------------------------------
+# IKOS, built in a stage of its own (amd64 only)
+# ---------------------------------------------------------------------------
+# NASA's analyser by abstract interpretation: what the framework's `rmp test prove`
+# asks, beside ESBMC, about memory for every size of a file and every number of
+# loops. Ubuntu packages it, but without Apron, so without the polyhedra: the domain
+# that keeps `at + count <= size` between three numbers that are all unknown, which is
+# what every reader of a file is made of. So it is built here, with Apron.
+#
+# WITHOUT PPL, on purpose: ikos/without-ppl.patch says why (a licence), and the step
+# checks that nothing of it is linked.
+#
+# A stage, because the 1.5 GB it takes to build (LLVM 14's libraries, Boost) are
+# nothing the image runs. What is copied out of it is /opt/ikos: the two programs, the
+# four libraries of Apron they load, and, as both licences ask, the licences and the
+# sources they were built from, the patch with them.
+FROM base AS ikos
+ARG TARGETARCH
+ARG IKOS_VERSION
+ARG IKOS_COMMIT
+ARG APRON_VERSION
+ARG APRON_COMMIT
+COPY ikos/ /tmp/ikos-patches/
+RUN set -eux; \
+    mkdir -p /opt/ikos; \
+    if [ "$TARGETARCH" != "amd64" ]; then echo "IKOS: amd64 only; skipping"; exit 0; fi; \
+    apt-get install -y --no-install-recommends \
+        build-essential cmake git \
+        llvm-14-dev clang-14 \
+        libboost-dev libboost-filesystem-dev libboost-thread-dev libboost-test-dev \
+        libgmp-dev libmpfr-dev libsqlite3-dev libtbb-dev libedit-dev zlib1g-dev libzstd-dev; \
+    at() { \
+        mkdir -p "$1"; cd "$1"; git init -q; \
+        git fetch -q --depth 1 "$2" "$3"; git checkout -q FETCH_HEAD; \
+        test "$(git rev-parse HEAD)" = "$3"; \
+    }; \
+    doc=/opt/ikos/share/doc; mkdir -p "$doc"; \
+    at /tmp/apron https://github.com/antoinemine/apron "$APRON_COMMIT"; \
+    test "$(sed -nE 's/^VERSION_M[A-Z]+ = //p' version.mk | paste -sd.)" = "$APRON_VERSION"; \
+    git archive --prefix="apron-${APRON_VERSION}/" -o "$doc/apron-${APRON_VERSION}.tar.gz" HEAD; \
+    cp COPYING "$doc/COPYING.apron"; \
+    ./configure -prefix /opt/ikos -no-cxx -no-ppl -no-pplite -no-glpk -no-ocaml -no-java; \
+    make -j"$(nproc)"; \
+    make install; \
+    at /tmp/ikos https://github.com/NASA-SW-VnV/ikos "$IKOS_COMMIT"; \
+    git archive --prefix="ikos-${IKOS_VERSION}/" -o "$doc/ikos-${IKOS_VERSION}.tar.gz" HEAD; \
+    cp LICENSE.txt "$doc/LICENSE.ikos.txt"; \
+    cp /tmp/ikos-patches/without-ppl.patch "$doc/"; \
+    patch -p1 < /tmp/ikos-patches/without-ppl.patch; \
+    cmake -S . -B /tmp/ikos-build -DCMAKE_BUILD_TYPE=Release \
+        -DLLVM_CONFIG_EXECUTABLE=/usr/bin/llvm-config-14 -DAPRON_ROOT=/opt/ikos \
+        -DINSTALL_PYTHON_VIRTUALENV=OFF -DPYTHON_VENV_EXECUTABLE=/usr/bin/python3; \
+    cmake --build /tmp/ikos-build -j"$(nproc)" --target ikos-pp ikos-analyzer; \
+    rm -rf /opt/ikos/bin /opt/ikos/include; \
+    mkdir -p /opt/ikos/bin; \
+    find /tmp/ikos-build -type f \( -name ikos-pp -o -name ikos-analyzer \) \
+        -exec install -m 0755 -s -t /opt/ikos/bin {} +; \
+    ldd /opt/ikos/bin/ikos-analyzer; \
+    loads=" $(ldd /opt/ikos/bin/ikos-analyzer | sed -nE 's#^.* => /opt/ikos/lib/([^ ]+) .*$#\1#p' | tr '\n' ' ')"; \
+    for lib in /opt/ikos/lib/*; do \
+        case "$loads" in *" ${lib##*/} "*) ;; *) rm -f "$lib" ;; esac; \
+    done; \
+    ls /opt/ikos/lib; \
+    if ldd /opt/ikos/bin/ikos-analyzer | grep -iE "ppl|pkgrid"; then exit 1; fi; \
+    ldd /opt/ikos/bin/ikos-analyzer | grep -q "/opt/ikos/lib/libpolkaMPQ.so"; \
+    du -sh /opt/ikos
+
+# ---------------------------------------------------------------------------
+# The image
+# ---------------------------------------------------------------------------
+FROM base
+ARG TARGETARCH
+ARG APT_SNAPSHOT
+ARG IKOS_VERSION
+ARG APRON_VERSION
 
 # ---------------------------------------------------------------------------
 # Base packages: compilers, raylib desktop deps, cross toolchains, qemu, misc
@@ -764,6 +850,26 @@ RUN set -eux; \
     du -sh "$GRADLE_USER_HOME"
 
 # ---------------------------------------------------------------------------
+# IKOS, from the stage above, and the clang it reads (amd64 only)
+# ---------------------------------------------------------------------------
+# IKOS 3.5 is made for LLVM 14 and reads that LLVM's bitcode alone, which only its own
+# clang writes: clang-14 is here for that and for nothing else, beside LLVM 18, and no
+# unversioned name of it is on PATH.
+COPY --from=ikos /opt/ikos /opt/ikos
+RUN if [ "$TARGETARCH" = "amd64" ]; then set -eux; \
+        apt-get update; \
+        apt-get install -y --no-install-recommends \
+            clang-14 \
+            libboost-filesystem1.83.0 libboost-thread1.83.0 \
+            libgmp10 libgmpxx4ldbl libmpfr6 libsqlite3-0 libtbb12 libtinfo6; \
+        rm -rf /var/lib/apt/lists/*; \
+        ln -s /opt/ikos/bin/ikos-pp /opt/ikos/bin/ikos-analyzer /usr/local/bin/; \
+        if ldd /opt/ikos/bin/ikos-pp /opt/ikos/bin/ikos-analyzer | grep "not found"; then exit 1; fi; \
+        ikos-analyzer --version | grep -q "LLVM version 14\."; \
+        clang --version | grep -q "clang version 18\."; \
+    fi
+
+# ---------------------------------------------------------------------------
 # Build manifest. Every containerised CI job cats this as its first step, so a
 # failing log always says exactly which toolchain produced it. It is also what
 # the template's tools/versions_check.sh compares against.
@@ -807,6 +913,11 @@ RUN set -eux; \
       kv valgrind              "$(valgrind --version | sed -nE 's/^valgrind-([0-9.]+)$/\1/p')"; \
       kv mull                  "$(mull-runner-18 --version | sed -nE 's/^mull-runner ([0-9.]+)$/\1/p')"; \
       kv esbmc                 "$(esbmc --version | sed -nE 's/^ESBMC version ([0-9]+\.[0-9]+)\..*/\1/p')"; \
+      if [ "$TARGETARCH" = "amd64" ]; then \
+        kv ikos                "${IKOS_VERSION}"; \
+        kv apron               "${APRON_VERSION}"; \
+        kv ikos_llvm           "$(clang-14 --version | sed -nE 's/^.*clang version ([0-9.]+).*/\1/p')"; \
+      fi; \
       kv hypothesis            "$(pyver hypothesis)"; \
       kv mutmut                "$(pyver mutmut)"; \
       kv pytest                "$(pyver pytest)"; \
@@ -1003,7 +1114,13 @@ RUN set -eu; \
     # named. On 64 bits and on 32, where the framework's proofs run too.
     expect esbmc       "VERIFICATION SUCCESSFUL" esbmc prove.cpp --std c++20 --unwind 9; \
     refuse esbmc-oob   "span index out of bounds" esbmc prove.cpp --std c++20 --unwind 9 -D FAR; \
+    # IKOS, on a reader that is right for a file of any size: it has to say so,
+    # having asked something, and to find the read past the end of the same
+    # reader with its check a step short.
     if [ "$TARGETARCH" = "amd64" ]; then \
+        expect ikos      " safe" sh ikos.sh; \
+        refuse ikos-oob  "an index past an end" sh ikos.sh -D FAR; \
+        check  ikos-src  gzip -t /opt/ikos/share/doc/ikos-*.tar.gz /opt/ikos/share/doc/apron-*.tar.gz; \
         expect esbmc-32 "VERIFICATION SUCCESSFUL" esbmc prove.cpp --32 --idirafter /usr/include/x86_64-linux-gnu --std c++20 --unwind 9; \
         # A 32-bit C++ program with the sanitizers in it: it runs clean, says
         # how wide a pointer is, and is stopped on its mistake.

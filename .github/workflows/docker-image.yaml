@@ -31,6 +31,7 @@ on:
     paths:
       - 'Dockerfile'
       - 'python/**'
+      - 'ikos/**'
       - 'smoke/**'
       - 'verify/**'
       - '.github/workflows/docker-image.yaml'
@@ -39,6 +40,7 @@ on:
     paths:
       - 'Dockerfile'
       - 'python/**'
+      - 'ikos/**'
       - 'smoke/**'
       - 'verify/**'
       - '.github/workflows/docker-image.yaml'

@@ -1,0 +1,374 @@
+IKOS 3.5 without PPL.
+
+Apron's bindings to PPL, and its reduced product with PPL's grids, are GPL, and so is PPL
+itself; IKOS is under the NASA Open Source Agreement 1.3, which the GPL cannot be combined
+with. So the IKOS of this image is built with the part of Apron that is LGPL alone: the
+intervals, the octagons and NewPolka's polyhedra, the last of which is what the framework
+asks for. This patch takes the three domains that need PPL out of the build: asked for, they
+say that IKOS was compiled without it. Nothing else of IKOS is altered.
+
+This is a Modification in the sense of that agreement, derived from Original Software
+provided by NASA Ames Research Center, made on 2026-12-25 by the authors of
+https://github.com/omardev29/rmp-image, who consent to its being called one.
+
+--- a/analyzer/src/analysis/value/machine_int_domain/apron_pkgrid_polyhedra_lin_cong.cpp
++++ b/analyzer/src/analysis/value/machine_int_domain/apron_pkgrid_polyhedra_lin_cong.cpp
+@@ -42,7 +42,7 @@
+  *
+  ******************************************************************************/
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ #include <ikos/core/domain/machine_int/numeric_domain_adapter.hpp>
+ #include <ikos/core/domain/numeric/apron.hpp>
+ #endif
+@@ -54,7 +54,7 @@
+ namespace analyzer {
+ namespace value {
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ namespace {
+ 
+ using RuntimeNumericDomain = core::numeric::ApronDomain<
+@@ -69,21 +69,21 @@
+ 
+ MachineIntAbstractDomain
+ make_top_machine_int_apron_pkgrid_polyhedra_lin_cong() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::top()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+ MachineIntAbstractDomain
+ make_bottom_machine_int_apron_pkgrid_polyhedra_lin_cong() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::bottom()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+--- a/analyzer/src/analysis/value/machine_int_domain/apron_ppl_linear_congruences.cpp
++++ b/analyzer/src/analysis/value/machine_int_domain/apron_ppl_linear_congruences.cpp
+@@ -41,7 +41,7 @@
+  *
+  ******************************************************************************/
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ #include <ikos/core/domain/machine_int/numeric_domain_adapter.hpp>
+ #include <ikos/core/domain/numeric/apron.hpp>
+ #endif
+@@ -53,7 +53,7 @@
+ namespace analyzer {
+ namespace value {
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ namespace {
+ 
+ using RuntimeNumericDomain =
+@@ -67,21 +67,21 @@
+ #endif
+ 
+ MachineIntAbstractDomain make_top_machine_int_apron_ppl_linear_congruences() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::top()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+ MachineIntAbstractDomain
+ make_bottom_machine_int_apron_ppl_linear_congruences() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::bottom()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+--- a/analyzer/src/analysis/value/machine_int_domain/apron_ppl_polyhedra.cpp
++++ b/analyzer/src/analysis/value/machine_int_domain/apron_ppl_polyhedra.cpp
+@@ -41,7 +41,7 @@
+  *
+  ******************************************************************************/
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ #include <ikos/core/domain/machine_int/numeric_domain_adapter.hpp>
+ #include <ikos/core/domain/numeric/apron.hpp>
+ #endif
+@@ -53,7 +53,7 @@
+ namespace analyzer {
+ namespace value {
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ namespace {
+ 
+ using RuntimeNumericDomain = core::numeric::
+@@ -65,20 +65,20 @@
+ #endif
+ 
+ MachineIntAbstractDomain make_top_machine_int_apron_ppl_polyhedra() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::top()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+ MachineIntAbstractDomain make_bottom_machine_int_apron_ppl_polyhedra() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::bottom()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+--- a/analyzer/src/analysis/value/machine_int_domain/var_pack_apron_pkgrid_polyhedra_lin_cong.cpp
++++ b/analyzer/src/analysis/value/machine_int_domain/var_pack_apron_pkgrid_polyhedra_lin_cong.cpp
+@@ -42,7 +42,7 @@
+  *
+  ******************************************************************************/
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ #include <ikos/core/domain/machine_int/numeric_domain_adapter.hpp>
+ #include <ikos/core/domain/numeric/apron.hpp>
+ #include <ikos/core/domain/numeric/var_packing_domain.hpp>
+@@ -55,7 +55,7 @@
+ namespace analyzer {
+ namespace value {
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ namespace {
+ 
+ using RuntimeNumericDomain = core::numeric::VarPackingDomain<
+@@ -73,21 +73,21 @@
+ 
+ MachineIntAbstractDomain
+ make_top_machine_int_var_pack_apron_pkgrid_polyhedra_lin_cong() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::top()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+ MachineIntAbstractDomain
+ make_bottom_machine_int_var_pack_apron_pkgrid_polyhedra_lin_cong() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::bottom()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+--- a/analyzer/src/analysis/value/machine_int_domain/var_pack_apron_ppl_linear_congruences.cpp
++++ b/analyzer/src/analysis/value/machine_int_domain/var_pack_apron_ppl_linear_congruences.cpp
+@@ -42,7 +42,7 @@
+  *
+  ******************************************************************************/
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ #include <ikos/core/domain/machine_int/numeric_domain_adapter.hpp>
+ #include <ikos/core/domain/numeric/apron.hpp>
+ #include <ikos/core/domain/numeric/var_packing_domain.hpp>
+@@ -55,7 +55,7 @@
+ namespace analyzer {
+ namespace value {
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ namespace {
+ 
+ using RuntimeNumericDomain = core::numeric::VarPackingDomain<
+@@ -72,21 +72,21 @@
+ 
+ MachineIntAbstractDomain
+ make_top_machine_int_var_pack_apron_ppl_linear_congruences() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::top()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+ MachineIntAbstractDomain
+ make_bottom_machine_int_var_pack_apron_ppl_linear_congruences() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::bottom()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+--- a/analyzer/src/analysis/value/machine_int_domain/var_pack_apron_ppl_polyhedra.cpp
++++ b/analyzer/src/analysis/value/machine_int_domain/var_pack_apron_ppl_polyhedra.cpp
+@@ -41,7 +41,7 @@
+  *
+  ******************************************************************************/
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ #include <ikos/core/domain/machine_int/numeric_domain_adapter.hpp>
+ #include <ikos/core/domain/numeric/apron.hpp>
+ #include <ikos/core/domain/numeric/var_packing_domain.hpp>
+@@ -54,7 +54,7 @@
+ namespace analyzer {
+ namespace value {
+ 
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+ namespace {
+ 
+ using RuntimeNumericDomain = core::numeric::VarPackingDomain<
+@@ -69,21 +69,21 @@
+ #endif
+ 
+ MachineIntAbstractDomain make_top_machine_int_var_pack_apron_ppl_polyhedra() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::top()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+ MachineIntAbstractDomain
+ make_bottom_machine_int_var_pack_apron_ppl_polyhedra() {
+-#ifdef HAS_APRON
++#ifdef HAS_APRON_PPL
+   return MachineIntAbstractDomain(
+       RuntimeMachineIntDomain(RuntimeNumericDomain::bottom()));
+ #else
+-  throw LogicError("ikos was compiled without apron support");
++  throw LogicError("ikos was compiled without PPL");
+ #endif
+ }
+ 
+--- a/cmake/FindAPRON.cmake
++++ b/cmake/FindAPRON.cmake
+@@ -57,7 +57,6 @@
+ 
+   find_package(GMP)
+   find_package(MPFR)
+-  find_package(PPL)
+ 
+   find_path(APRON_INCLUDE_DIR
+     NAMES ap_abstract0.h
+@@ -89,18 +88,6 @@
+     DOC "Path to apron polkaMPQ library"
+   )
+ 
+-  find_library(APRON_PPL_LIB
+-    NAMES ap_ppl
+-    HINTS ${APRON_LIBRARY_SEARCH_DIRS}
+-    DOC "Path to apron ap_ppl library"
+-  )
+-
+-  find_library(APRON_PKGRID_LIB
+-    NAMES ap_pkgrid
+-    HINTS ${APRON_LIBRARY_SEARCH_DIRS}
+-    DOC "Path to apron ap_pkgrid library"
+-  )
+-
+   include(FindPackageHandleStandardArgs)
+   find_package_handle_standard_args(APRON
+     REQUIRED_VARS
+@@ -109,11 +96,8 @@
+       APRON_BOX_LIB
+       APRON_OCT_LIB
+       APRON_POLKA_LIB
+-      APRON_PPL_LIB
+-      APRON_PKGRID_LIB
+       GMP_FOUND
+       MPFR_FOUND
+-      PPL_FOUND
+     FAIL_MESSAGE
+       "Could NOT find APRON. Please provide -DAPRON_ROOT=/path/to/apron")
+ endif()
+@@ -122,17 +106,13 @@
+   ${APRON_INCLUDE_DIR}
+   ${GMP_INCLUDE_DIR}
+   ${GMPXX_INCLUDE_DIR}
+-  ${MPFR_INCLUDE_DIR}
+-  ${PPL_INCLUDE_DIR})
++  ${MPFR_INCLUDE_DIR})
+ 
+ set(APRON_LIBRARIES
+   ${APRON_APRON_LIB}
+   ${APRON_BOX_LIB}
+   ${APRON_OCT_LIB}
+   ${APRON_POLKA_LIB}
+-  ${APRON_PPL_LIB}
+-  ${APRON_PKGRID_LIB}
+   ${GMP_LIB}
+   ${GMPXX_LIB}
+-  ${MPFR_LIB}
+-  ${PPL_LIB})
++  ${MPFR_LIB})
+--- a/core/include/ikos/core/domain/numeric/apron.hpp
++++ b/core/include/ikos/core/domain/numeric/apron.hpp
+@@ -49,8 +49,6 @@
+ #include <vector>
+ 
+ #include <ap_global0.h>
+-#include <ap_pkgrid.h>
+-#include <ap_ppl.h>
+ #include <box.h>
+ #include <oct.h>
+ #include <pk.h>
+@@ -220,13 +218,6 @@
+       return pk_manager_alloc(false);
+     case PolkaLinearEqualities:
+       return pkeq_manager_alloc();
+-    case PplPolyhedra:
+-      return ap_ppl_poly_manager_alloc(false);
+-    case PplLinearCongruences:
+-      return ap_ppl_grid_manager_alloc();
+-    case PkgridPolyhedraLinCongruences:
+-      return ap_pkgrid_manager_alloc(pk_manager_alloc(false),
+-                                     ap_ppl_grid_manager_alloc());
+     default:
+       ikos_unreachable("unexpected domain");
+   }

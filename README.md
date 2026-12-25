@@ -5,7 +5,7 @@ Two of them, built by two workflows that never rebuild each other:
 
 | Image | Built from | What runs in it |
 |---|---|---|
-| `ghcr.io/omardev29/rmp-image-build` | `Dockerfile` (+ `python/`, `smoke/`, `verify/`), `docker-image.yaml` | Every Linux, Web and Android job: the whole toolchain. amd64 + arm64. |
+| `ghcr.io/omardev29/rmp-image-build` | `Dockerfile` (+ `python/`, `ikos/`, `smoke/`, `verify/`), `docker-image.yaml` | Every Linux, Web and Android job: the whole toolchain. amd64 + arm64. |
 | `ghcr.io/omardev29/rmp-image-run-alpine` | `alpine/`, `alpine-image.yaml` | The `musl-x64-run` job: Alpine, where the musl binary is started. amd64 only. [Below.](#the-alpine-run-image-rmp-image-run-alpine) |
 | `ghcr.io/omardev29/rmp-image-build-riscv64` | `riscv64/`, `riscv64-image.yaml` | The `riscv64` job on a RISE RISC-V runner: native gcc 13, CMake, Ninja, Xvfb and Mesa. riscv64 only, built on RISC-V. [Below.](#the-riscv64-build-image-rmp-image-build-riscv64) |
 
@@ -21,6 +21,7 @@ Four separate things, all of which have to hold or the word is marketing:
 |---|---|
 | Base image | `ubuntu:24.04@sha256:…` — by **digest**, not by tag |
 | apt packages | Every source points at `snapshot.ubuntu.com/ubuntu/<TIMESTAMP>`, so `apt-get install` resolves to the same bytes forever |
+| tcc, IKOS and Apron (built here) | Fetched by **commit SHA**, which is what git checks their bytes against |
 | Downloads (CMake, Ninja, zig, UPX, butler, actionlint, Mull, ESBMC, Android cmdline-tools) | Hard-coded `sha256sum -c` on every artifact |
 | Python test tools | `python/requirements-ci.txt`: every package pinned with `==` and every wheel by sha256, installed with `--require-hashes --only-binary=:all:` |
 | Emscripten | emsdk fetched by **commit SHA**, not by tag (tags are movable) |
@@ -85,6 +86,15 @@ Multiarch (`linux/amd64` + `linux/arm64`). Includes:
     LLVM
   - **ESBMC** 8.9, the project's static release: the bounded model checker of the
     framework's `rmp test prove`. Its licences are in `/usr/share/doc/esbmc`
+  - **IKOS** 3.5 (amd64 only), NASA's analyser by abstract interpretation, for the
+    framework's `rmp test ikos`: a reader proved for a file of any size, where ESBMC
+    stops at a few bytes. Built here, in a stage of its own, with **Apron** 0.9.15,
+    because Ubuntu's package has no polyhedra, the one thing it is wanted for; and
+    with **clang 14** beside LLVM 18, the only bitcode it reads. It is under the NASA
+    Open Source Agreement 1.3 and Apron under the LGPL 2.1: both licences, both
+    sources and the one change to IKOS (`ikos/without-ppl.patch`, which leaves out
+    the GPL half of Apron, that IKOS cannot be combined with) are in
+    `/opt/ikos/share/doc`
   - gcc 13's **32-bit** libgcc, libstdc++ and libc (amd64 only), for the
     framework's tests as a 32-bit program (`rmp test bits32`), what the web and
     armv7 Android are; `g++-13-multilib`, because `g++-multilib` conflicts with
@@ -110,7 +120,8 @@ Multiarch (`linux/amd64` + `linux/arm64`). Includes:
   **and** be stopped by ASan, UBSan and LSan on the mistake each exists for;
   libFuzzer must finish 100 runs; Mull must report the one mutant `smoke/mull.c`
   leaves alive; ESBMC must prove `smoke/prove.cpp` for every index and refuse it
-  with its check a step too far; a 32-bit program must run under ASan and be
+  with its check a step too far; IKOS must find `smoke/ikos.cpp` safe, having asked
+  something of it, and the same reader with a check that forgets where it is, not; a 32-bit program must run under ASan and be
   stopped by it; and mutmut must report killed the one mutant only a Hypothesis
   property can kill.
 
@@ -211,7 +222,7 @@ docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/rmp-image-build:latest sh -
   only on `main`. On any other branch they build and verify both
   architectures like a pull request and push nothing — not `:latest`, which
   the framework's canary runs on, and not a build cache.
-- **Push to `main`** (when `Dockerfile`, `python/`, `smoke/`, `verify/` or the
+- **Push to `main`** (when `Dockerfile`, `python/`, `ikos/`, `smoke/`, `verify/` or the
   workflow change): each build job pushes its image **by digest**, untagged,
   and verifies that exact digest by running it. A `publish` job then makes the
   multi-architecture list of the two, tagged with the commit SHA; checks that
