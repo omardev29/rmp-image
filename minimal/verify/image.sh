@@ -97,4 +97,5 @@ printf '\nint broken() { return nobody_wrote_this; }\n' >> "$WORK/game/src/scene
 inside -- nvim --headless src/scenes/main_menu.cpp '+luafile /verify/clangd.lua' 2>&1 | tee "$WORK/lazyvim.txt"
 grep -q "^PASS" "$WORK/lazyvim.txt" || fail "LazyVim"
 
+rm -rf "$WORK"
 printf '\nPASS: %s\n' "$IMAGE"
