@@ -308,7 +308,7 @@ With Docker, add `--user "$(id -u):$(id -g)"`, so that what the build writes is 
 **How it stays small.** Mesa in Alpine 3.25 draws with LLVM 23, so clang is 23 as well
 and there is one LLVM for both: with clang 22 it would be 180 MB more. And three
 packages have a few files that are needed and a lot that is not, so `packages.sh`
-takes only those files: Mesa's headers without its OpenCL, `llvm-ar` and four more
+takes only those files: Mesa's headers without its OpenCL, `llvm-ar` and five more
 without all of LLVM's tools, and `tree-sitter` without Node.
 
 **What is pinned.** The base by digest, and LazyVim and every plugin by commit, in

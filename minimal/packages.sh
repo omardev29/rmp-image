@@ -24,7 +24,8 @@ only() {
 # mesa-dev brings OpenCL with it, llvm all of LLVM's tools, and tree-sitter-cli Node.
 bin=usr/lib/llvm$llvm/bin
 only mesa-dev usr/include usr/lib/libGL.so usr/lib/libEGL.so usr/lib/pkgconfig
-only "llvm$llvm" $bin/llvm-ar $bin/llvm-ranlib $bin/llvm-nm $bin/llvm-objcopy $bin/llvm-strip
+only "llvm$llvm" $bin/llvm-ar $bin/llvm-ranlib $bin/llvm-nm $bin/llvm-objcopy $bin/llvm-strip \
+    $bin/llvm-symbolizer
 only tree-sitter-cli usr/bin/tree-sitter
 
 # The names a build asks for. clang links with mold, and takes from gcc the library it calls gcc_s.
@@ -32,6 +33,7 @@ for tool in ar ranlib nm objcopy strip; do
     ln -s "/$bin/llvm-$tool" "/usr/local/bin/llvm-$tool"
     ln -s "/$bin/llvm-$tool" "/usr/local/bin/$tool"
 done
+ln -s "/$bin/llvm-symbolizer" /usr/local/bin/llvm-symbolizer
 ln -s /usr/bin/clang /usr/local/bin/cc
 ln -s /usr/bin/clang++ /usr/local/bin/c++
 ln -s /usr/bin/mold /usr/local/bin/ld
