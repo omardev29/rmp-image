@@ -574,6 +574,42 @@ RUN set -eux; \
     esbmc --version | grep -q "ESBMC version ${ESBMC_VERSION}\."
 
 # ---------------------------------------------------------------------------
+# SonarScanner CLI (pinned + checksummed)
+# ---------------------------------------------------------------------------
+# What sends the framework's code to SonarQube Cloud to be analysed. This is the
+# scanner alone, which is free software (LGPL-3.0). SonarSource's analyzer of
+# C++ and its build wrapper are not: the first is downloaded by the scanner from
+# the server, in the run that uses it, and is never in this image; the second is
+# not used at all, because the framework hands over its compile_commands.json.
+#
+# The zip with a Java of its own: the scanner wants 21, the Android build above
+# wants 17, and with neither the scanner downloads one in every run.
+ARG SONAR_SCANNER_VERSION=8.5.0.16571
+ARG SONAR_SCANNER_SHA256_X86_64=62a200079f5ed38682e59ce5fb507f75b7a3c8dd672cfaf647be15a2406422cd
+ARG SONAR_SCANNER_SHA256_AARCH64=7f6e2d95375765edcf02f370185f5d5976da55b3f8f3ef594d46f207abefb9d8
+RUN set -eux; \
+    case "$TARGETARCH" in \
+        arm64) arch=aarch64; sha="$SONAR_SCANNER_SHA256_AARCH64" ;; \
+        *)     arch=x64;     sha="$SONAR_SCANNER_SHA256_X86_64"  ;; \
+    esac; \
+    name="sonar-scanner-cli-${SONAR_SCANNER_VERSION}-linux-${arch}.zip"; \
+    curl -fsSL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/${name}" \
+        -o /tmp/sonar.zip; \
+    echo "${sha}  /tmp/sonar.zip" | sha256sum -c -; \
+    unzip -q /tmp/sonar.zip -d /tmp/sonar; \
+    mv "/tmp/sonar/sonar-scanner-${SONAR_SCANNER_VERSION}-linux-${arch}" /opt/sonar-scanner; \
+    ln -s /opt/sonar-scanner/bin/sonar-scanner /usr/local/bin/sonar-scanner; \
+    mkdir -p /usr/share/doc/sonar-scanner; \
+    cp /usr/share/common-licenses/LGPL-3 /usr/share/common-licenses/GPL-3 /usr/share/doc/sonar-scanner/; \
+    printf '%s\n' \
+        "SonarScanner CLI ${SONAR_SCANNER_VERSION}, Copyright SonarSource, LGPL-3.0, unmodified." \
+        "Its source: https://github.com/SonarSource/sonar-scanner-cli/tree/${SONAR_SCANNER_VERSION}" \
+        "The licences of the Java it brings are in /opt/sonar-scanner/jre/legal." \
+        > /usr/share/doc/sonar-scanner/README; \
+    rm -rf /tmp/sonar.zip /tmp/sonar; \
+    sonar-scanner --version | grep -q "SonarScanner CLI ${SONAR_SCANNER_VERSION}\b"
+
+# ---------------------------------------------------------------------------
 # Python test tools (locked + hashed): Hypothesis, mutmut, pytest
 # ---------------------------------------------------------------------------
 # From python/requirements-ci.txt, a lock with every dependency pinned and the
@@ -913,6 +949,7 @@ RUN set -eux; \
       kv valgrind              "$(valgrind --version | sed -nE 's/^valgrind-([0-9.]+)$/\1/p')"; \
       kv mull                  "$(mull-runner-18 --version | sed -nE 's/^mull-runner ([0-9.]+)$/\1/p')"; \
       kv esbmc                 "$(esbmc --version | sed -nE 's/^ESBMC version ([0-9]+\.[0-9]+)\..*/\1/p')"; \
+      kv sonar_scanner         "$(sonar-scanner --version 2>/dev/null | sed -nE 's/.*SonarScanner CLI ([0-9.]+).*/\1/p')"; \
       if [ "$TARGETARCH" = "amd64" ]; then \
         kv ikos                "${IKOS_VERSION}"; \
         kv apron               "${APRON_VERSION}"; \
@@ -1071,6 +1108,7 @@ RUN set -eu; \
     check valgrind-v   valgrind --version; \
     check mull-runner  mull-runner-18 --version; \
     check esbmc-v      esbmc --version; \
+    check sonar-v      sonar-scanner --version; \
     check py-test      python3 -c "import hypothesis, mutmut, pytest; print('hypothesis', hypothesis.__version__, '+ mutmut + pytest', pytest.__version__)"; \
     cd /tmp/rmp-smoke; \
     # Source-based coverage, end to end. The run must leave a .profraw, the

@@ -47,8 +47,10 @@ mull-runner-18 --version | head -1
 test -f /usr/lib/mull-ir-frontend-18
 esbmc --version | tail -1
 test -s /usr/share/doc/esbmc/COPYING
+sonar-scanner --version | tail -2
+test -s /usr/share/doc/sonar-scanner/LGPL-3
 python3 -c "import hypothesis, mutmut, pytest; print('hypothesis', hypothesis.__version__, 'pytest', pytest.__version__)"
-for key in llvm cppcheck valgrind mull esbmc hypothesis mutmut pytest; do
+for key in llvm cppcheck valgrind mull esbmc sonar_scanner hypothesis mutmut pytest; do
     grep -q "\"${key}\": \"[^\"]" /etc/rmp-image-build.json
 done
 

@@ -88,6 +88,10 @@ Multiarch (`linux/amd64` + `linux/arm64`). Includes:
     LLVM
   - **ESBMC** 8.9, the project's static release: the bounded model checker of the
     framework's `rmp test prove`. Its licences are in `/usr/share/doc/esbmc`
+  - **SonarScanner CLI** 8.5.0.16571, with a Java 21 of its own, which sends the
+    framework's code to SonarQube Cloud. It is free software (LGPL-3.0, in
+    `/usr/share/doc/sonar-scanner`); SonarSource's analyzer of C++ is not, and is not
+    here: the scanner downloads it from the server in the run that uses it
   - **IKOS** 3.5 (amd64 only), NASA's analyser by abstract interpretation, for the
     framework's `rmp test ikos`: a reader proved for a file of any size, where ESBMC
     stops at a few bytes. Built here, in a stage of its own, with **Apron** 0.9.15,
