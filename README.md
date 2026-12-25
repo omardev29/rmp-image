@@ -1,10 +1,12 @@
 # rmp-image
 
-Frozen CI images for [`rmp`](https://github.com/omardev29/rmp).
-Two of them, built by two workflows that never rebuild each other:
+The images of [`rmp`](https://github.com/omardev29/rmp). One is for making a
+game, and the others are CI's, frozen. Each is built by a workflow of its own
+that never rebuilds the others:
 
 | Image | Built from | What runs in it |
 |---|---|---|
+| `ghcr.io/omardev29/rmp-image-minimal` | `minimal/`, `minimal-image.yaml` | **You, making a game**: what it takes to write, build and play one on Linux, LazyVim included, in under 1 GB. amd64 + arm64. [Below.](#the-image-to-make-a-game-in-rmp-image-minimal) |
 | `ghcr.io/omardev29/rmp-image-build` | `Dockerfile` (+ `python/`, `ikos/`, `smoke/`, `verify/`), `docker-image.yaml` | Every Linux, Web and Android job: the whole toolchain. amd64 + arm64. |
 | `ghcr.io/omardev29/rmp-image-run-alpine` | `alpine/`, `alpine-image.yaml` | The `musl-x64-run` job: Alpine, where the musl binary is started. amd64 only. [Below.](#the-alpine-run-image-rmp-image-run-alpine) |
 | `ghcr.io/omardev29/rmp-image-build-riscv64` | `riscv64/`, `riscv64-image.yaml` | The `riscv64` job on a RISE RISC-V runner: native gcc 13, CMake, Ninja, Xvfb and Mesa. riscv64 only, built on RISC-V. [Below.](#the-riscv64-build-image-rmp-image-build-riscv64) |
@@ -249,6 +251,82 @@ docker run --rm -v "$PWD":/w -w /w ghcr.io/omardev29/rmp-image-build:latest sh -
 
    **Pin the digest, not `:latest`.** A tag can be moved out from under you; a
    digest cannot.
+
+## The image to make a game in (`rmp-image-minimal`)
+
+`rmp-image-build` has every toolchain of every target and is about 11 GB. This one
+has what a game needs on Linux and nothing else: about 800 MB on disk, and some
+310 MB to download.
+
+| | |
+|---|---|
+| Base | Alpine 3.25.1, by digest |
+| Compiler | clang 23, with clangd, clang-format and clang-tidy; linked with mold |
+| Build | CMake, samurai (Ninja), Python 3, git |
+| Window | the X11 and Wayland libraries, and Mesa, which draws on AMD's and Intel's cards and, with none, on the processor |
+| Sound | PulseAudio's client, which PipeWire answers too |
+| Editor | LazyVim on Neovim 0.12, with its plugins and parsers already in it |
+
+From the game's folder, with the desktop's sockets handed to the container so that
+the window opens on your screen:
+
+```sh
+podman run --rm -it --init -v "$PWD":/work:Z \
+    -e DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix \
+    --device /dev/dri --security-opt label=disable \
+    ghcr.io/omardev29/rmp-image-minimal
+
+./rmp run
+nvim src/main.cpp
+```
+
+The second line is X11, which a Wayland desktop answers too, through XWayland. For Wayland
+itself, which a game speaks when its `rmp.toml` says so (`[linux] protocol`), it is:
+
+```sh
+    -e WAYLAND_DISPLAY -e XDG_RUNTIME_DIR=/tmp -v "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY:/tmp/$WAYLAND_DISPLAY" \
+```
+
+And one more line for sound:
+
+```sh
+    -e PULSE_SERVER=unix:/tmp/pulse -v "$XDG_RUNTIME_DIR/pulse/native:/tmp/pulse" \
+```
+
+With Docker, add `--user "$(id -u):$(id -g)"`, so that what the build writes is yours.
+
+- **clangd is Alpine's.** Mason's is built for glibc and does not start on musl, so
+  LazyVim is told to use the one apk installs (`nvim/lua/plugins/clangd.lua`), and
+  Mason downloads nothing on its own. Build once, and clangd knows the whole game.
+- **The icons need a [Nerd Font](https://www.nerdfonts.com/) in your terminal**, which is
+  outside the container.
+- **NVIDIA's own driver is built for glibc** too, so with it the game draws on the
+  processor.
+- **What is not here** is an `apk add` away: `compiler-rt` for `[dev] sanitize`,
+  `lazygit`, `ccache`, `upx`. The web, Windows and Android are `rmp-image-build`'s.
+
+**How it stays small.** Mesa in Alpine 3.25 draws with LLVM 23, so clang is 23 as well
+and there is one LLVM for both: with clang 22 it would be 180 MB more. And three
+packages have a few files that are needed and a lot that is not, so `packages.sh`
+takes only those files: Mesa's headers without its OpenCL, `llvm-ar` and five more
+without all of LLVM's tools, and `tree-sitter` without Node.
+
+**What is pinned.** The base by digest, and LazyVim and every plugin by commit, in
+`nvim/lazy-lock.json`. Alpine's packages are the newest of the 3.25 branch when the
+image is built. To update the plugins, run `:Lazy update` inside the image and copy
+`/home/dev/.config/nvim/lazy-lock.json` over that file.
+
+**Verified by use.** `minimal/verify/image.sh` runs on each architecture before
+anything is published, with no network and as a user that is not root. It makes a
+game with the framework, builds it for debug and for release, opens it on an X server
+and on a Wayland compositor through their sockets, and opens its code in LazyVim,
+where clangd has to be Alpine's, see a mistake planted there and find the definition of
+one of the framework's functions. To build it and check it here:
+
+```sh
+docker build -t rmp-image-minimal minimal/
+bash minimal/verify/image.sh rmp-image-minimal ../rmp
+```
 
 ## The Alpine run image (`rmp-image-run-alpine`)
 
