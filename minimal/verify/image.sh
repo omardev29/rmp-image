@@ -97,5 +97,8 @@ printf '\nint broken() { return nobody_wrote_this; }\n' >> "$WORK/game/src/scene
 inside -- nvim --headless src/scenes/main_menu.cpp '+luafile /verify/clangd.lua' 2>&1 | tee "$WORK/lazyvim.txt"
 grep -q "^PASS" "$WORK/lazyvim.txt" || fail "LazyVim"
 
-rm -rf "$WORK"
+# The screens' files are root's, with docker.
+"$ENGINE" rm -f "$SCREENS" > /dev/null
+"$ENGINE" run --rm --network none -v "$WORK:/leftovers" "$IMAGE" find /leftovers -mindepth 1 -delete
+rmdir "$WORK"
 printf '\nPASS: %s\n' "$IMAGE"
