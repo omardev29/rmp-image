@@ -199,6 +199,9 @@ RUN apt-get install -y --no-install-recommends \
         # mandatory for this platform-tool combination cannot be set up".
         valgrind \
         libc6-dbg \
+        # file: Coverity's cov-build asks it what each program it watches is, and
+        # does not start without it.
+        file \
         git \
         ca-certificates \
         curl \
@@ -1106,6 +1109,7 @@ RUN set -eu; \
     check llvm-profdata llvm-profdata --version; \
     check cppcheck     cppcheck --version; \
     check valgrind-v   valgrind --version; \
+    check file         file --brief /bin/sh; \
     check mull-runner  mull-runner-18 --version; \
     check esbmc-v      esbmc --version; \
     check sonar-v      sonar-scanner --version; \

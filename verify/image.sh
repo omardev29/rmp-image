@@ -43,6 +43,7 @@ llvm-cov --version | head -2
 llvm-profdata --version | head -2
 cppcheck --version
 valgrind --version
+file --brief "$(readlink -f /bin/sh)" | grep ELF
 mull-runner-18 --version | head -1
 test -f /usr/lib/mull-ir-frontend-18
 esbmc --version | tail -1
