@@ -83,6 +83,7 @@ Multiarch (`linux/amd64` + `linux/arm64`). Includes:
   - **valgrind** (3.22.0, the snapshot's) and **libc6-dbg**, whose symbols
     valgrind needs to start at all: the framework's `[dev] sanitize =
     ["valgrind"]` and its nightly run under memcheck
+  - **file** (the snapshot's), without which Coverity's `cov-build` does not start
   - **Mull** 0.34.1 for LLVM 18.1.3 — `mull-runner-18` and the clang plugin
     `/usr/lib/mull-ir-frontend-18`; the build refuses a Mull made for another
     LLVM
